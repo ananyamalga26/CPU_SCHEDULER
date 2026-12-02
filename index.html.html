@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CPU Lanes – Scheduler Simulator</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1d1b16;--mut:#7a7466;--line:#e1dccd;--acc:#d9480f;--lane:#efeadc;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14130f;--card:#1e1c16;--ink:#f2eee2;--mut:#968f7d;--line:#322f26;--acc:#ff8a4c;--lane:#27241c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14130f;--card:#1e1c16;--ink:#f2eee2;--mut:#968f7d;--line:#322f26;--acc:#ff8a4c;--lane:#27241c;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 2px;letter-spacing:-.02em}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 18px;font-size:13px}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:14px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);margin:0 0 10px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--ink);padding:6px 10px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:11px;color:var(--mut);text-align:left;font-weight:600;padding:0 4px 6px}
+td{padding:3px 2px}
+td input{width:100%;min-width:0;background:var(--lane);border:1px solid transparent;color:var(--ink);border-radius:6px;padding:5px 6px;font:inherit;font-size:13px}
+td input:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:16px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px;border-radius:10px;cursor:pointer;font:inherit;font-size:13px}
+.btn.p{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.q{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
+label.q input{width:56px;background:var(--lane);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px}
+.cpu{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}
+.core{width:120px;height:92px;border-radius:12px;border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:.15s}
+.core b{font-size:28px}.core small{color:var(--mut);font-size:11px}
+.queue{flex:1;min-width:180px}
+.qrow{display:flex;gap:6px;flex-wrap:wrap;min-height:40px;align-items:center;margin-top:4px}
+.pill{padding:5px 10px;border-radius:8px;color:#fff;font-weight:700;font-size:13px}
+.empty{color:var(--mut);font-size:13px}
+.tl{position:relative;margin-left:44px;margin-right:6px}
+.lane{position:relative;height:30px;margin-bottom:6px;background:var(--lane);border-radius:7px}
+.lane .nm{position:absolute;left:-44px;top:0;line-height:30px;font-weight:700;font-size:13px}
+.blk{position:absolute;top:3px;bottom:3px;border-radius:5px}
+.ghost{opacity:.22}
+.axis{position:relative;height:18px;font-size:10px;color:var(--mut)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.head{position:absolute;top:-4px;bottom:22px;width:2px;background:var(--acc);pointer-events:none}
+.head::before{content:"";position:absolute;top:0;left:-4px;border:5px solid transparent;border-top-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);margin:10px 0 4px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--lane);border-radius:10px;padding:8px 10px}.stat small{color:var(--mut);font-size:11px;display:block}.stat b{font-size:18px}
+.scroll{overflow-x:auto}
+.m td,.m th{text-align:right;padding:5px 6px}.m td:first-child,.m th:first-child{text-align:left}.m tr{border-top:1px solid var(--line)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+</style></head><body><main>
+<h1>CPU <span>Lanes</span></h1>
+<p class="sub">Pick an algorithm, tweak the processes, then press play or drag the scrubber to watch the CPU work.</p>
+<div class="grid">
+<div>
+ <div class="card"><h2>Algorithm</h2>
+  <div class="chips" id="algos"></div>
+  <div class="row" style="margin-top:10px"><label class="q" id="qwrap">Quantum <input id="q" type="number" min="1" value="2"></label></div>
+ </div>
+ <div class="card"><h2>Processes</h2>
+  <table><thead><tr><th>ID</th><th>Arrive</th><th>Burst</th><th>Prio</th><th></th></tr></thead><tbody id="plist"></tbody></table>
+  <div class="row" style="margin-top:10px">
+   <button class="btn" id="add">+ Add</button><button class="btn" id="rnd">Randomize</button>
+  </div>
+  <p class="sub" style="margin:10px 0 0;font-size:12px">Lower priority number = higher priority.</p>
+ </div>
+</div>
+<div>
+ <div class="card"><h2>Live view</h2>
+  <div class="cpu">
+   <div class="core" id="core"><small>CPU</small><b id="cur">–</b><small id="tnow" class="mono">t = 0</small></div>
+   <div class="queue"><small style="color:var(--mut)">Ready queue</small><div class="qrow" id="rq"></div></div>
+  </div>
+ </div>
+ <div class="card"><h2>Timeline</h2>
+  <div class="scroll"><div style="min-width:480px"><div class="tl" id="tl"></div></div></div>
+  <input type="range" id="scrub" min="0" value="0">
+  <div class="row"><button class="btn p" id="play">▶ Play</button><button class="btn" id="reset">⏮ Reset</button>
+   <label class="q">Speed <input id="spd" type="range" min="1" max="10" value="4" style="width:90px;margin:0"></label></div>
+ </div>
+ <div class="card"><h2>Results</h2>
+  <div class="scroll"><table class="m mono" id="met"></table></div>
+  <div class="stats" id="stats"></div>
+ </div>
+</div></div></main>
+<script>
+const ALGOS={FCFS:"FCFS",SJF:"SJF",SRTF:"SRTF",PRI:"Priority",PRIP:"Priority (preemptive)",RR:"Round Robin"};
+let algo="RR",procs=[{at:0,bt:5,pr:2},{at:1,bt:3,pr:1},{at:2,bt:8,pr:4},{at:3,bt:2,pr:3}];
+let tl=[],fin=[],T=0,t=0,timer=null;
+const $=id=>document.getElementById(id);
+const col=i=>`hsl(${(i*57+14)%360} 62% 46%)`;
+const pn=i=>"P"+(i+1);
+
+function sim(){
+ const n=procs.length,Q=Math.max(1,+$("q").value||1),rem=procs.map(p=>p.bt);
+ tl=[];fin=Array(n).fill(null);let cur=-1,ql=0,done=0,tt=0,queue=[];
+ while(done<n&&tt<5000){
+  procs.forEach((p,i)=>{if(p.at===tt)queue.push(i)});
+  if(algo==="RR"){
+   if(cur!==-1&&ql===0){queue.push(cur);cur=-1}
+   if(cur===-1&&queue.length){cur=queue.shift();ql=Q}
+  }else{
+   const ready=procs.map((p,i)=>i).filter(i=>procs[i].at<=tt&&rem[i]>0);
+   const key={FCFS:i=>procs[i].at,SJF:i=>rem[i],SRTF:i=>rem[i],PRI:i=>procs[i].pr,PRIP:i=>procs[i].pr}[algo];
+   const pre=algo==="SRTF"||algo==="PRIP";
+   if(ready.length&&(cur===-1||pre)){
+    let b=ready[0];for(const i of ready){if(key(i)<key(b)||(key(i)===key(b)&&i===cur))b=i}
+    if(cur===-1||key(b)<key(cur))cur=b;
+   }
+  }
+  tl.push(cur);
+  if(cur!==-1){rem[cur]--;ql--;if(rem[cur]===0){fin[cur]=tt+1;done++;cur=-1;ql=0}}
+  tt++;
+ }
+ T=tl.length;
+}
+function segs(limit){
+ const s=[];for(let i=0;i<Math.min(limit,T);i++){const p=tl[i];if(p===-1)continue;
+  const l=s[s.length-1];if(l&&l.p===p&&l.e===i)l.e=i+1;else s.push({p,s:i,e:i+1})}return s;
+}
+function renderTimeline(){
+ const el=$("tl");let h="";
+ const all=segs(T),part=segs(t);
+ procs.forEach((p,i)=>{
+  h+=`<div class="lane"><span class="nm" style="color:${col(i)}">${pn(i)}</span>`;
+  all.filter(x=>x.p===i).forEach(x=>h+=`<div class="blk ghost" style="background:${col(i)};left:${x.s/T*100}%;width:${(x.e-x.s)/T*100}%"></div>`);
+  part.filter(x=>x.p===i).forEach(x=>h+=`<div class="blk" style="background:${col(i)};left:${x.s/T*100}%;width:${(x.e-x.s)/T*100}%"></div>`);
+  h+=`</div>`;
+ });
+ const step=Math.max(1,Math.ceil(T/20));let ax="";
+ for(let i=0;i<=T;i+=step)ax+=`<span class="mono" style="left:${i/T*100}%">${i}</span>`;
+ h+=`<div class="axis">${ax}</div><div class="head" style="left:${t/T*100}%"></div>`;
+ el.innerHTML=h;
+}
+function renderLive(){
+ const c=t>0?tl[t-1]:-2; // process that ran in the last tick
+ const nowRunning=t<T?tl[t]:-1;
+ const run=t<T?nowRunning:-1;
+ $("cur").textContent=run>=0?pn(run):"idle";
+ $("core").style.borderColor=run>=0?col(run):"var(--line)";
+ $("cur").style.color=run>=0?col(run):"var(--mut)";
+ $("tnow").textContent="t = "+t;
+ const ran=Array(procs.length).fill(0);for(let i=0;i<t;i++)if(tl[i]>=0)ran[tl[i]]++;
+ const q=procs.map((p,i)=>i).filter(i=>procs[i].at<=t&&ran[i]<procs[i].bt&&i!==run);
+ $("rq").innerHTML=q.length?q.map(i=>`<span class="pill" style="background:${col(i)}">${pn(i)}<small style="opacity:.8;font-weight:400"> ${procs[i].bt-ran[i]}</small></span>`).join(""):`<span class="empty">${t>=T?"all done":"empty"}</span>`;
+ $("scrub").value=t;
+}
+function renderMetrics(){
+ let h=`<tr><th>Proc</th><th>AT</th><th>BT</th><th>CT</th><th>TAT</th><th>WT</th><th>RT</th></tr>`;
+ let sw=0,st=0,sr=0;
+ procs.forEach((p,i)=>{
+  const ct=fin[i],tat=ct-p.at,wt=tat-p.bt,rt=tl.indexOf(i)-p.at;sw+=wt;st+=tat;sr+=rt;
+  h+=`<tr><td><span class="dot" style="background:${col(i)}"></span>${pn(i)}</td><td>${p.at}</td><td>${p.bt}</td><td>${ct}</td><td>${tat}</td><td>${wt}</td><td>${rt}</td></tr>`;
+ });
+ $("met").innerHTML=h;
+ const n=procs.length||1,busy=tl.filter(x=>x>=0).length;
+ $("stats").innerHTML=[["Avg wait",(sw/n).toFixed(2)],["Avg turnaround",(st/n).toFixed(2)],["Avg response",(sr/n).toFixed(2)],["CPU use",(busy/T*100).toFixed(0)+"%"]]
+  .map(([a,b])=>`<div class="stat"><small>${a}</small><b class="mono">${b}</b></div>`).join("");
+}
+function view(){renderTimeline();renderLive()}
+function run(keep){
+ stop();
+ if(!procs.length){procs=[{at:0,bt:3,pr:1}]}
+ sim();$("scrub").max=T;t=keep?Math.min(t,T):0;renderMetrics();view();
+}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="▶ Play"}
+function play(){
+ if(timer){stop();return}
+ if(t>=T)t=0;
+ $("play").textContent="⏸ Pause";
+ timer=setInterval(()=>{if(t>=T){stop();return}t++;view();if(t>=T)stop()},1100-$("spd").value*100);
+}
+function drawAlgos(){
+ $("algos").innerHTML=Object.entries(ALGOS).map(([k,v])=>`<button class="chip ${k===algo?"on":""}" data-k="${k}">${v}</button>`).join("");
+ $("qwrap").style.display=algo==="RR"?"flex":"none";
+}
+function drawProcs(){
+ $("plist").innerHTML=procs.map((p,i)=>`<tr><td><span class="dot" style="background:${col(i)}"></span><b>${pn(i)}</b></td>
+ ${["at","bt","pr"].map(f=>`<td><input type="number" min="${f==="bt"?1:0}" value="${p[f]}" data-i="${i}" data-f="${f}"></td>`).join("")}
+ <td><button class="x" data-del="${i}" aria-label="Remove">✕</button></td></tr>`).join("");
+}
+$("algos").onclick=e=>{const k=e.target.dataset.k;if(k){algo=k;drawAlgos();run()}};
+$("plist").oninput=e=>{const d=e.target.dataset;if(d.f){procs[+d.i][d.f]=Math.max(d.f==="bt"?1:0,Math.floor(+e.target.value)||0);run()}};
+$("plist").onclick=e=>{const d=e.target.dataset.del;if(d!==undefined&&procs.length>1){procs.splice(+d,1);drawProcs();run()}};
+$("add").onclick=()=>{if(procs.length<10){procs.push({at:Math.floor(Math.random()*6),bt:1+Math.floor(Math.random()*8),pr:1+Math.floor(Math.random()*5)});drawProcs();run()}};
+$("rnd").onclick=()=>{const n=3+Math.floor(Math.random()*4);procs=Array.from({length:n},()=>({at:Math.floor(Math.random()*8),bt:1+Math.floor(Math.random()*9),pr:1+Math.floor(Math.random()*5)}));drawProcs();run()};
+$("q").oninput=()=>run();
+$("play").onclick=play;
+$("reset").onclick=()=>{stop();t=0;view()};
+$("scrub").oninput=e=>{stop();t=+e.target.value;view()};
+$("spd").oninput=()=>{if(timer){stop();play()}};
+drawAlgos();drawProcs();run();
+</script></body></html>
